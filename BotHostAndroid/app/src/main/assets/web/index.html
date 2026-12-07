@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BotHost — панель управления</title>
+<style>
+  :root{--bg:#0b0f17;--card:#141b26;--elev:#1b2433;--line:#263244;--ok:#00e5a3;--sky:#38bdf8;--amber:#f59e0b;--bad:#f43f5e;--text:#f1f5f9;--muted:#94a3b8;--console:#070a10}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);display:flex;font-size:14px}
+  button{font:inherit;background:var(--ok);color:#041f16;border:0;padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:700}
+  button:hover{filter:brightness(1.08)} button:disabled{opacity:.45;cursor:not-allowed}
+  button.stop{background:var(--bad);color:#fff} button.warn{background:var(--amber);color:#201400}
+  button.sec{background:var(--elev);color:var(--text);border:1px solid var(--line)}
+  button.sec.on{border-color:var(--ok);color:var(--ok)}
+  button.small{padding:5px 10px;font-size:12px}
+  input[type=text],input[type=password]{background:var(--console);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:13px Consolas,monospace;min-width:0}
+  input:focus,textarea:focus{outline:1px solid var(--sky)}
+  aside{width:280px;background:var(--card);border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:10px;overflow:auto;flex:none}
+  aside h3{margin:0;color:var(--ok);font-size:20px}
+  main{flex:1;display:flex;flex-direction:column;padding:14px;gap:10px;min-width:0;height:100%}
+  .bot{padding:10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--bg)}
+  .bot.active{border-color:var(--ok)} .bot .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .bot b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .bot small{color:var(--muted)}
+  .badge{font-size:11px;padding:2px 7px;border-radius:5px;background:var(--line);white-space:nowrap}
+  .badge.RUNNING{background:var(--ok);color:#041f16;font-weight:700}
+  .badge.ERROR{background:var(--bad)} .badge.INSTALLING,.badge.RESTARTING,.badge.STOPPING{background:var(--amber);color:#201400;font-weight:700}
+  .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .toolbar .grow{flex:1}
+  .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:wrap}
+  .panel{flex:1;display:none;min-height:0;gap:10px}.panel.active{display:flex}
+  pre,textarea{background:var(--console);color:#c9d1d9;border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.45 Consolas,monospace;margin:0}
+  #logsBox{flex:1;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  #logsBox div.err{color:#fb7185}#logsBox div.warn{color:#fbbf24}#logsBox div.sys{color:var(--sky)}
+  .col{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}
+  #filesList{width:260px;flex:none;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--card)}
+  .fi{padding:5px 8px;border-radius:6px;cursor:pointer;font-size:13px;display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
+  .fi:hover{background:var(--elev)}.fi.active{background:var(--elev);color:var(--ok)}.fi span{overflow:hidden;text-overflow:ellipsis}
+  .fi .sz{color:var(--muted);font-size:11px}
+  #editor{flex:1;resize:none;tab-size:4;white-space:pre}
+  #termOut{flex:1;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  .termrow{display:flex;gap:8px;align-items:center}.termrow input{flex:1}.prompt{color:var(--ok);font:13px Consolas,monospace;white-space:nowrap}
+  .settings{display:flex;flex-direction:column;gap:12px;max-width:520px}
+  .settings label{display:flex;gap:8px;align-items:center}
+  .muted{color:var(--muted)} .dirty{color:var(--amber)}
+  .drop{border:2px dashed var(--line);border-radius:10px;padding:12px;text-align:center;color:var(--muted);font-size:12px}
+  .drop.over{border-color:var(--ok);color:var(--ok)}
+  #toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:20}
+  #toast div{background:var(--elev);border:1px solid var(--line);border-left:4px solid var(--ok);padding:10px 14px;border-radius:8px;max-width:360px}
+  #toast div.bad{border-left-color:var(--bad)}
+  #login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:30}
+  #login .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px;width:min(360px,92vw);display:flex;flex-direction:column;gap:12px}
+  #login input{font-size:24px;letter-spacing:8px;text-align:center}
+  .banner{background:#3a2a05;border:1px solid var(--amber);color:#fcd34d;padding:8px 12px;border-radius:8px;font-size:12px;display:none}
+  @media(max-width:760px){body{flex-direction:column;overflow:auto;height:auto}aside{width:100%;border-right:0;border-bottom:1px solid var(--line);max-height:42vh}main{height:auto;min-height:80vh}.panel{flex-direction:column}#filesList{width:100%;max-height:200px}#editor,#logsBox,#termOut{min-height:50vh}}
+</style>
+</head>
+<body>
+<div id="login"><div class="box">
+  <h2 style="margin:0;color:var(--ok)">BotHost</h2>
+  <div class="muted">Введите PIN из приложения на телефоне (вкладка «Хост и ПК»)</div>
+  <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
+  <button id="loginBtn">Войти</button>
+  <div id="loginErr" style="color:var(--bad);min-height:18px"></div>
+</div></div>
+
+<aside>
+  <h3>BotHost</h3>
+  <div id="banner" class="banner">⚠ Защита PIN отключена: любой в вашей сети имеет полный доступ.</div>
+  <div id="botsList" class="muted">Загрузка…</div>
+  <div class="drop" id="drop">Перетащите сюда .zip или .py,<br>чтобы добавить бота<br><br><button class="sec small" id="pickBtn">Выбрать файл</button></div>
+  <input type="file" id="fileInput" accept=".zip,.py" hidden />
+  <div class="muted" id="infoBox" style="font-size:12px;margin-top:auto"></div>
+  <button class="sec small" id="logoutBtn" style="display:none">Выйти</button>
+</aside>
+
+<main>
+  <div class="toolbar">
+    <strong id="title" style="font-size:16px">Выберите бота</strong>
+    <span id="stateBadge" class="badge"></span><span id="uptime" class="muted"></span>
+    <span class="grow"></span>
+    <button id="bStart">▶ Запустить</button>
+    <button id="bRestart" class="warn">↻ Перезапуск</button>
+    <button id="bStop" class="stop">■ Стоп</button>
+    <button id="bExport" class="sec">⇩ ZIP</button>
+  </div>
+  <div class="tabs">
+    <button class="sec on" data-tab="logs">Логи</button>
+    <button class="sec" data-tab="files">Файлы и редактор</button>
+    <button class="sec" data-tab="terminal">Терминал</button>
+    <button class="sec" data-tab="settings">Настройки</button>
+  </div>
+
+  <div id="panel-logs" class="panel active"><div class="col">
+    <div class="toolbar">
+      <input type="text" id="logFilter" placeholder="Фильтр по тексту…" style="flex:1" />
+      <label><input type="checkbox" id="follow" checked /> прокрутка</label>
+      <button class="sec small" id="logCopy">Копировать</button>
+      <button class="sec small" id="logSave">Скачать</button>
+      <button class="sec small" id="logClear">Очистить</button>
+    </div>
+    <pre id="logsBox"></pre>
+  </div></div>
+
+  <div id="panel-files" class="panel">
+    <div class="col" style="flex:none;width:260px">
+      <div class="toolbar">
+        <button class="sec small" id="fNew">+ Файл</button>
+        <button class="sec small" id="fDir">+ Папка</button>
+        <button class="sec small" id="fRefresh">↻</button>
+      </div>
+      <div id="filesList" style="width:auto;flex:1"></div>
+    </div>
+    <div class="col">
+      <div class="toolbar">
+        <span id="editPath" class="muted">Выберите файл слева</span><span id="dirtyMark" class="dirty"></span>
+        <span class="grow"></span>
+        <button class="sec small" id="fRename">Переименовать</button>
+        <button class="stop small" id="fDelete">Удалить</button>
+        <button id="fSave">Сохранить (Ctrl+S)</button>
+      </div>
+      <textarea id="editor" spellcheck="false" disabled></textarea>
+    </div>
+  </div>
+
+  <div id="panel-terminal" class="panel"><div class="col">
+    <pre id="termOut">Терминал BotHost. Введите help для списка команд. ↑/↓ — история.
+</pre>
+    <div class="termrow"><span class="prompt" id="prompt">host:/$</span>
+      <input type="text" id="termIn" placeholder="ls, cat main.py, pip install …" autocomplete="off" />
+      <button id="termRun">Выполнить</button></div>
+  </div></div>
+
+  <div id="panel-settings" class="panel"><div class="settings">
+    <label><input type="checkbox" id="sAuto" /> Автозапуск при включении телефона</label>
+    <label><input type="checkbox" id="sRestart" /> Авторестарт при падении (пауза растёт: 5 с → 5 мин)</label>
+    <label><input type="checkbox" id="sDeps" /> Ставить зависимости из requirements.txt автоматически</label>
+    <div><div class="muted">Название</div><div class="termrow"><input type="text" id="sName" /><button class="sec" id="sNameBtn">Сохранить</button></div></div>
+    <div><div class="muted">Файл запуска</div><div class="termrow"><input type="text" id="sEntry" /><button class="sec" id="sEntryBtn">Сохранить</button></div></div>
+    <div class="muted" id="sInfo"></div>
+  </div></div>
+</main>
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+const $ = id => document.getElementById(id);
+let bots = [], activeId = null, tab = 'logs', serverNow = 0, skew = 0;
+let curFile = null, dirty = false, files = [], logLines = [];
+let history = [], histPos = 0, authRequired = true;
+
+function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
+function toast(msg, bad){ const d = el('div', bad ? 'bad' : '', msg); $('toast').appendChild(d); setTimeout(() => d.remove(), 3500); }
+async function api(path, opts){
+  opts = opts || {};
+  const init = { method: opts.method || 'GET', headers: { 'X-BotHost': '1' } };
+  if(opts.body !== undefined){ init.method = 'POST'; init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
+  if(opts.form){ init.method = 'POST'; init.body = opts.form; }
+  const r = await fetch(path, init);
+  if(r.status === 401){ showLogin(); throw new Error('unauthorized'); }
+  let data = null; try { data = await r.json(); } catch(e) {}
+  if(!r.ok){ throw new Error((data && data.error) || ('HTTP ' + r.status)); }
+  return data;
+}
+function fmtDur(ms){ const s = Math.max(0, Math.floor(ms/1000)); const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  return (d ? d+'д ' : '') + (h || d ? h+'ч ' : '') + m + 'м ' + (s%60) + 'с'; }
+const RU = {RUNNING:'работает',STOPPED:'остановлен',ERROR:'ошибка',INSTALLING:'установка пакетов',RESTARTING:'перезапуск',STOPPING:'останавливается'};
+function active(){ return bots.find(b => b.id === activeId) || null; }
+
+// ---------- auth
+function showLogin(){ $('login').style.display = 'flex'; $('pin').value = ''; setTimeout(() => $('pin').focus(), 50); }
+async function doLogin(){
+  $('loginErr').textContent = '';
+  try { await api('/api/login', { body: { pin: $('pin').value.trim() } }); $('login').style.display = 'none'; start(); }
+  catch(e){ $('loginErr').textContent = e.message; }
+}
+$('loginBtn').onclick = doLogin;
+$('pin').addEventListener('keydown', e => { if(e.key === 'Enter') doLogin(); });
+$('logoutBtn').onclick = async () => { try { await api('/api/logout', { body: {} }); } catch(e) {} location.reload(); };
+
+// ---------- bots / status
+async function refreshStatus(){
+  const d = await api('/api/status');
+  bots = d.bots; skew = Date.now() - d.now;
+  if(!activeId || !active()) activeId = bots.length ? bots[0].id : null;
+  const list = $('botsList'); list.textContent = '';
+  if(!bots.length) list.textContent = 'Ботов пока нет';
+  bots.forEach(b => {
+    const c = el('div', 'bot' + (b.id === activeId ? ' active' : ''));
+    const row = el('div', 'row'); row.appendChild(el('b', '', b.name));
+    row.appendChild(el('span', 'badge ' + b.status, RU[b.status] || b.status));
+    c.appendChild(row); c.appendChild(el('small', '', b.entryFile));
+    c.onclick = () => selectBot(b.id);
+    list.appendChild(c);
+  });
+  renderHeader();
+}
+function renderHeader(){
+  const b = active();
+  $('title').textContent = b ? b.name : 'Выберите бота';
+  const sb = $('stateBadge'); sb.textContent = b ? (RU[b.status] || b.status) : ''; sb.className = 'badge ' + (b ? b.status : '');
+  const alive = b && ['RUNNING','INSTALLING','RESTARTING','STOPPING'].includes(b.status);
+  $('bStart').disabled = !b || alive; $('bStop').disabled = !b || !alive || b.status === 'STOPPING'; $('bRestart').disabled = !b;
+  $('bExport').disabled = !b;
+  $('uptime').textContent = (b && b.status === 'RUNNING' && b.startedAt) ? 'аптайм ' + fmtDur(Date.now() - skew - b.startedAt) : '';
+  if(b){ $('sInfo').textContent = 'Перезапусков за сессию: ' + b.restarts + (b.lastExit ? ' · последний выход: ' + b.lastExit : '') + ' · id ' + b.id; }
+}
+function selectBot(id){
+  if(dirty && !confirm('Есть несохранённые изменения. Переключиться?')) return;
+  activeId = id; curFile = null; setDirty(false); $('editor').value = ''; $('editor').disabled = true; $('editPath').textContent = 'Выберите файл слева';
+  const b = active(); if(b){ $('sAuto').checked = b.autoStart; $('sRestart').checked = b.autoRestart; $('sDeps').checked = b.autoDeps; $('sName').value = b.name; $('sEntry').value = b.entryFile; }
+  history = []; $('termOut').textContent = 'Терминал BotHost. Введите help для списка команд.\n'; $('prompt').textContent = 'bot:/$';
+  refreshStatus(); refreshLogs(); if(tab === 'files') refreshFiles();
+}
+async function act(a){ if(!activeId) return; try { await api('/api/bot/' + a, { body: { botId: activeId } }); setTimeout(refreshStatus, 400); } catch(e){ toast(e.message, true); } }
+$('bStart').onclick = () => act('start'); $('bStop').onclick = () => act('stop'); $('bRestart').onclick = () => act('restart');
+$('bExport').onclick = () => { if(activeId) location.href = '/api/export?botId=' + encodeURIComponent(activeId); };
+
+// ---------- tabs
+document.querySelectorAll('.tabs button').forEach(btn => btn.onclick = () => {
+  tab = btn.dataset.tab;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === btn));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+  if(tab === 'files') refreshFiles(); if(tab === 'logs') refreshLogs(); if(tab === 'terminal') $('termIn').focus();
+});
+
+// ---------- logs
+function lineClass(t){ const l = t.toLowerCase();
+  if(/traceback|error|exception|ошибка|✗|critical/.test(l)) return 'err';
+  if(/warn|подсказка|перезапуск|остановка/.test(l)) return 'warn';
+  if(/\] (запуск|бот |\.env|зависимост|проверка|остановлен)/.test(l)) return 'sys'; return ''; }
+async function refreshLogs(){
+  if(!activeId) return;
+  try { const d = await api('/api/logs?botId=' + encodeURIComponent(activeId) + '&tail=600'); logLines = d.logs || []; renderLogs(); } catch(e){}
+}
+function renderLogs(){
+  const q = $('logFilter').value.trim().toLowerCase(); const box = $('logsBox');
+  const frag = document.createDocumentFragment();
+  logLines.forEach(t => { if(q && !t.toLowerCase().includes(q)) return; frag.appendChild(el('div', lineClass(t), t)); });
+  box.textContent = ''; box.appendChild(frag);
+  if($('follow').checked) box.scrollTop = box.scrollHeight;
+}
+$('logFilter').oninput = renderLogs;
+$('logCopy').onclick = async () => { try { await navigator.clipboard.writeText(logLines.join('\n')); toast('Скопировано'); } catch(e){ toast('Не удалось скопировать', true); } };
+$('logSave').onclick = () => { const a = el('a'); a.href = URL.createObjectURL(new Blob([logLines.join('\n')], {type:'text/plain'})); a.download = ((active()||{}).name || 'bot') + '.log'; a.click(); };
+$('logClear').onclick = async () => { if(!activeId) return; await api('/api/logs/clear', { body: { botId: activeId } }); refreshLogs(); };
+
+// ---------- files
+function setDirty(v){ dirty = v; $('dirtyMark').textContent = v ? '● не сохранено' : ''; }
+async function refreshFiles(){
+  if(!activeId) return;
+  try { const d = await api('/api/files?botId=' + encodeURIComponent(activeId)); files = d.files || []; renderFiles(); } catch(e){ toast(e.message, true); }
+}
+function renderFiles(){
+  const box = $('filesList'); box.textContent = '';
+  files.forEach(f => {
+    const depth = f.path.split('/').length - 1; const name = f.path.split('/').pop();
+    const row = el('div', 'fi' + (f.path === curFile ? ' active' : '')); row.style.paddingLeft = (8 + depth * 14) + 'px';
+    row.appendChild(el('span', '', (f.isDirectory ? '📁 ' : '📄 ') + name));
+    if(!f.isDirectory) row.appendChild(el('span', 'sz', f.size < 1024 ? f.size + ' Б' : (f.size/1024).toFixed(1) + ' КБ'));
+    row.onclick = () => f.isDirectory ? (curFile = f.path, highlight()) : openFile(f.path);
+    box.appendChild(row);
+  });
+}
+function highlight(){ $('editPath').textContent = curFile; renderFiles(); }
+async function openFile(path){
+  if(dirty && !confirm('Есть несохранённые изменения. Открыть другой файл?')) return;
+  try {
+    const d = await api('/api/file?botId=' + encodeURIComponent(activeId) + '&path=' + encodeURIComponent(path));
+    curFile = path; $('editPath').textContent = path; $('editor').value = d.content || ''; $('editor').disabled = false; setDirty(false); renderFiles();
+  } catch(e){ toast(e.message, true); }
+}
+async function saveFile(){
+  if(!activeId || !curFile || $('editor').disabled) return;
+  try { await api('/api/file', { body: { botId: activeId, path: curFile, content: $('editor').value } }); setDirty(false); toast('Сохранено: ' + curFile); }
+  catch(e){ toast(e.message, true); }
+}
+$('fSave').onclick = saveFile;
+$('editor').addEventListener('input', () => setDirty(true));
+$('editor').addEventListener('keydown', e => {
+  if(e.key === 'Tab'){ e.preventDefault(); const t = e.target, s = t.selectionStart; t.value = t.value.slice(0, s) + '    ' + t.value.slice(t.selectionEnd); t.selectionStart = t.selectionEnd = s + 4; setDirty(true); }
+});
+document.addEventListener('keydown', e => { if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && tab === 'files'){ e.preventDefault(); saveFile(); } });
+window.addEventListener('beforeunload', e => { if(dirty){ e.preventDefault(); e.returnValue = ''; } });
+$('fRefresh').onclick = refreshFiles;
+$('fNew').onclick = async () => {
+  const n = prompt('Имя нового файла (можно с папкой, напр. handlers/start.py):'); if(!n || !activeId) return;
+  try { await api('/api/file', { body: { botId: activeId, path: n, content: '' } }); await refreshFiles(); openFile(n); } catch(e){ toast(e.message, true); }
+};
+$('fDir').onclick = async () => { const n = prompt('Имя новой папки:'); if(!n || !activeId) return;
+  try { await api('/api/file/mkdir', { body: { botId: activeId, path: n } }); refreshFiles(); } catch(e){ toast(e.message, true); } };
+$('fDelete').onclick = async () => { if(!curFile || !confirm('Удалить «' + curFile + '»? Это необратимо.')) return;
+  try { await api('/api/file/delete', { body: { botId: activeId, path: curFile } }); curFile = null; setDirty(false); $('editor').value = ''; $('editor').disabled = true; $('editPath').textContent = 'Выберите файл слева'; refreshFiles(); } catch(e){ toast(e.message, true); } };
+$('fRename').onclick = async () => { if(!curFile) return; const n = prompt('Новое имя/путь:', curFile); if(!n || n === curFile) return;
+  try { await api('/api/file/rename', { body: { botId: activeId, from: curFile, to: n } }); curFile = n; $('editPath').textContent = n; refreshFiles(); } catch(e){ toast(e.message, true); } };
+
+// ---------- terminal
+async function runTerm(){
+  const inp = $('termIn'); const cmd = inp.value.trim(); if(!cmd) return; inp.value = '';
+  history.push(cmd); histPos = history.length;
+  const out = $('termOut');
+  if(cmd === 'clear' || cmd === 'cls'){ out.textContent = ''; return; }
+  out.textContent += '\n' + $('prompt').textContent + ' ' + cmd + '\n';
+  inp.disabled = true; $('termRun').disabled = true;
+  try {
+    const d = await api('/api/terminal', { body: { botId: activeId, command: cmd } });
+    if(d.output) out.textContent += d.output + '\n'; if(d.prompt) $('prompt').textContent = d.prompt;
+  } catch(e){ out.textContent += 'Ошибка: ' + e.message + '\n'; }
+  inp.disabled = false; $('termRun').disabled = false; inp.focus(); out.scrollTop = out.scrollHeight;
+}
+$('termRun').onclick = runTerm;
+$('termIn').addEventListener('keydown', e => {
+  if(e.key === 'Enter') runTerm();
+  else if(e.key === 'ArrowUp' && history.length){ e.preventDefault(); histPos = Math.max(0, histPos - 1); e.target.value = history[histPos]; }
+  else if(e.key === 'ArrowDown'){ e.preventDefault(); histPos = Math.min(history.length, histPos + 1); e.target.value = history[histPos] || ''; }
+});
+
+// ---------- settings
+async function setting(body, okMsg){ if(!activeId) return; body.botId = activeId;
+  try { await api('/api/bot/settings', { body }); toast(okMsg || 'Сохранено'); refreshStatus(); } catch(e){ toast(e.message, true); } }
+$('sAuto').onchange = e => setting({ autoStart: e.target.checked });
+$('sRestart').onchange = e => setting({ autoRestart: e.target.checked });
+$('sDeps').onchange = e => setting({ autoDeps: e.target.checked });
+$('sNameBtn').onclick = () => setting({ name: $('sName').value });
+$('sEntryBtn').onclick = () => setting({ entryFile: $('sEntry').value }, 'Файл запуска изменён');
+
+// ---------- upload
+async function upload(file){
+  if(!file) return; const form = new FormData(); form.append('file', file);
+  toast('Загрузка ' + file.name + '…');
+  try { const d = await api('/api/upload', { form }); toast('Бот добавлен: ' + d.name); await refreshStatus(); if(d.id) selectBot(d.id); }
+  catch(e){ toast(e.message, true); }
+}
+$('pickBtn').onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => { upload(e.target.files[0]); e.target.value = ''; };
+const drop = $('drop');
+['dragenter','dragover'].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => upload(e.dataTransfer.files[0]));
+
+// ---------- start
+let timer = null;
+async function start(){
+  try { const i = await api('/api/info'); $('infoBox').textContent = 'BotHost ' + i.version + (i.pythonReady ? '' : ' · Python загружается…') + (i.addresses.length ? ' · ' + i.addresses[0] : '');
+    $('banner').style.display = i.authEnabled ? 'none' : 'block'; $('logoutBtn').style.display = i.authEnabled ? 'block' : 'none'; } catch(e){ return; }
+  await refreshStatus(); selectBot(activeId);
+  clearInterval(timer);
+  timer = setInterval(() => { refreshStatus().catch(() => {}); if(tab === 'logs') refreshLogs(); else renderHeader(); }, 2000);
+}
+(async function init(){
+  try { const a = await fetch('/api/auth').then(r => r.json()); authRequired = a.authRequired;
+    if(a.authRequired && !a.authenticated) showLogin(); else start(); } catch(e){ toast('Нет связи с телефоном', true); }
+})();
+})();
+</script>
+</body>
+</html>
